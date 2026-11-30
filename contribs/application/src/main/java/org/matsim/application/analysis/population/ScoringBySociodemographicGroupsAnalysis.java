@@ -23,7 +23,8 @@ final class ScoringBySociodemographicGroupsAnalysis {
 
 	private Map<String, Category> categories;
 
-	 static void main(String[] args) throws IOException {
+	// remove for final version. Only here for testing. // DR2026-11-30
+	static void main(String[] args) throws IOException {
 		var analysis = new ScoringBySociodemographicGroupsAnalysis("age=0-12,12-18,18+;income=0-1000,1000-1250,1250-1500,1500-1750,1750-2000,2000-2500,2500-3000,3000-3500, 3500+");
 		System.out.println(analysis); // or call methods and print results
 	}
@@ -32,8 +33,6 @@ final class ScoringBySociodemographicGroupsAnalysis {
 		this.groups = new ArrayList<>();
 		this.categories = new HashMap<>();
 
-
-
 		// Create Categories from groupBy-string
 		// for loop iterates the following:
 		// [age=0-12,12-18,18+],[license=yes,no]
@@ -41,6 +40,7 @@ final class ScoringBySociodemographicGroupsAnalysis {
 			 //separate attribute from its values:
 			 // [age],[0-12,12-18,18+]
 			 String[] attributeValues = attributes.split("=");
+			 // Why is this necessary? // DR2026-11-30
 			 String attribute = attributeValues[0].trim().replace('-', '_');   // economic-status zu economic_status
 
 			 Category category;
@@ -116,6 +116,10 @@ final class ScoringBySociodemographicGroupsAnalysis {
 
 	}
 
+	/**
+	 * Sort order for category labels: numeric bins by their leading number (0-12, 12-25, ..., 66+),
+	 * all other labels alphabetically after them.
+	 */
 	private static final Pattern LEADING_INT = Pattern.compile("^\\d+");
 
 	private static final Comparator<String> BIN_ORDER = Comparator.comparingInt((String s) -> {

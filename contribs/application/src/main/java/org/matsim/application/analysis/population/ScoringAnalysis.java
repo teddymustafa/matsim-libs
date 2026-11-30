@@ -63,10 +63,14 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	@CommandLine.Mixin
 	private final OutputOptions output = OutputOptions.ofCommand(ScoringAnalysis.class);
 
+	// This is never used //DR2026-11-30
 	@CommandLine.Option(names = "--subpopulation", split = ",", defaultValue = "person,freight",
 		description = "Subpopulation to analyse; its scoring parameters are used")
 	private List<String> subpopulations;
 
+	// - The description is a little bit misleading, subpopulations should be defined in line 80. Here we analyze by sociodemographic groups
+	// - I am not sure if we should define a default here, since we don't know which attributes exist in a scenario
+	// DR2026-11-30
 	@CommandLine.Option(names = "--group-by", description = "Define the subpopulations for the analysis of the person traffic and defines if the have different groups. If a group is defined by several subpopulations," +
 		"split them by ','. and different groups are separated by ';'. The analysis output will be for the given groups.",
 		defaultValue =
@@ -86,6 +90,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	public Integer call() throws Exception {
 
 		Table persons = Table.read().csv(CsvReadOptions.builder(IOUtils.getBufferedReader(input.getPath("persons.csv")))
+			// why do we define a Type for only a few of the columns?  // DR2026-11-30
 			.columnTypesPartial(Map.of(
 				SUBPOP_PERSON, ColumnType.STRING,
 				AGE, ColumnType.DOUBLE,
@@ -93,6 +98,10 @@ public class ScoringAnalysis implements MATSimAppCommand {
 				SUBPOPULATION, ColumnType.STRING))
 			.sample(false)
 			.separator(CsvOptions.detectDelimiter(input.getPath("persons.csv"))).build());
+
+		// - using SUBPOP_PERSON here is a little bit misleading. The column "person" contains the id of the person in the persons.csv.
+		// - what would happen here if we define different attributes in groupBy? Since we filter here, this would probably crash?! Is it necessary to filter?
+		// DR2026-11-30
 		persons = persons.selectColumns(SUBPOP_PERSON, EXECUTED_SCORE, AGE, INCOME, SUBPOPULATION, EMPLOYMENT, ECONOMIC_STATUS);
 
 		ScoringBySociodemographicGroupsAnalysis sociodemographicGroups = null;

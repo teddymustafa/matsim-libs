@@ -80,6 +80,7 @@ public class ScoringDashboard implements Dashboard {
 	 */
 	private void createGroupedTab(Layout layout, String[] a) {
 
+		// Hard coded categories? What would happen if we change groupedBy in the analysis? // DR2026-11-30
 		for (String cat : CATEGORIES) {
 
 			String label = StringUtils.capitalize(cat);   // "Age", "Income"
