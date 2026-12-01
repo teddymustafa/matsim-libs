@@ -69,6 +69,8 @@ final class ScoringBySociodemographicGroupsAnalysis {
 		log.info("Ranges Detected {}:", categories.values());
 	}
 
+
+	// Label Persons into groups
 	void groupPersons(Table persons) {
 		for (Group g : groups) {
 			for (String c : g.columns) {
@@ -90,19 +92,17 @@ final class ScoringBySociodemographicGroupsAnalysis {
 
 	void writeScoreStats(Table filteredPersons, Function<String, Path> output){
 
-		DoubleColumn scoreCol = DoubleColumn.create("executed_score");
-
-
 		 for(Group group : groups){
-			 String[] byCols = group.columns.toArray(new String[0]);
+			 String[] groupCols = group.columns.toArray(new String[0]);
 
-			 Table stats = filteredPersons.summarize("executed_score", mean).by(byCols);
-			 stats.column(stats.columnCount() -1).setName("average_score");
+			 Table stats = filteredPersons.summarize("executed_score", mean)
+				 .by(groupCols); // Age, Income, Economic Status, Employment
+			 stats.column(stats.columnCount() - 1).setName("average_score");
 
 
 			 // Putting the Groups in Order
 			 Comparator<Row> cmp = null;
-			 for (String c:byCols){
+			 for (String c: groupCols){
 				 Comparator<Row> next = Comparator.comparing((Row r) -> r.getString(c), BIN_ORDER);
 				 cmp = (cmp == null) ? next : cmp.thenComparing(next);
 			 }
@@ -127,8 +127,5 @@ final class ScoringBySociodemographicGroupsAnalysis {
 		return m.find() ? Integer.parseInt(m.group()) : Integer.MAX_VALUE;
 	}).thenComparing(Comparator.naturalOrder());
 
-	private record Group(List<String> columns
-//		,Table data
-	) {
-		}
+	private record Group(List<String> columns) {}
 }

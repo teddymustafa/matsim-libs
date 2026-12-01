@@ -14,12 +14,8 @@ import picocli.CommandLine;
 
 import tech.tablesaw.api.*;
 import tech.tablesaw.io.csv.CsvReadOptions;
-import tech.tablesaw.joining.DataFrameJoiner;
 
-import static java.lang.IO.print;
-import static org.matsim.contrib.common.conventions.vsp.SubpopulationDefaultNames.SUBPOP_FREIGHT;
 import static org.matsim.contrib.common.conventions.vsp.SubpopulationDefaultNames.SUBPOP_PERSON;
-import static tech.tablesaw.aggregate.AggregateFunctions.mean;
 
 
 import java.io.IOException;
@@ -43,8 +39,8 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	// how could we make this more generic? We might have scenarios with different
 	// attributes and then this will fail. Maybe look into "TripBySociodemographicGroupsAnalysis"
 	// Although we do not have a ref-file here the concept might be applicable.
-	// Something like --group-by age=0-12,12-18,18-25,...;employment and then use the class
-	// "Category" DR20261103
+	// [X] Something like --group-by age=0-12,12-18,18-25,...;employment and then use the class
+	// [X] "Category" DR20261103
 	//
 	// Gleiche Logik wie TripBySociodemographicGroupsAnalysis.java
 	//
@@ -52,11 +48,6 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	private static final String AGE = "age";
 	private static final String INCOME = "income";
 	private static final String SUBPOPULATION = "subpopulation";
-
-	private static final String ECONOMIC_STATUS = "economic_status";
-	private static final String EMPLOYMENT = "employment";
-	private static final String EXECUTED_SCORE = "executed_score";
-	private static final String UNKNOWN = "unknown";
 
 	@CommandLine.Mixin
 	private final InputOptions input = InputOptions.ofCommand(ScoringAnalysis.class);
@@ -102,7 +93,8 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		// - using SUBPOP_PERSON here is a little bit misleading. The column "person" contains the id of the person in the persons.csv.
 		// - what would happen here if we define different attributes in groupBy? Since we filter here, this would probably crash?! Is it necessary to filter?
 		// DR2026-11-30
-		persons = persons.selectColumns(SUBPOP_PERSON, EXECUTED_SCORE, AGE, INCOME, SUBPOPULATION, EMPLOYMENT, ECONOMIC_STATUS);
+
+//		persons = persons.selectColumns(SUBPOP_PERSON, EXECUTED_SCORE, AGE, INCOME, SUBPOPULATION, EMPLOYMENT, ECONOMIC_STATUS);
 
 		ScoringBySociodemographicGroupsAnalysis sociodemographicGroups = null;
 		if(groupBy != null){
