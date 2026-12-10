@@ -21,13 +21,7 @@ final class ScoringBySociodemographicGroupsAnalysis {
 
 	private final List<Group> groups;
 
-	private Map<String, Category> categories;
-
-	// remove for final version. Only here for testing. // DR2026-11-30
-	static void main(String[] args) throws IOException {
-		var analysis = new ScoringBySociodemographicGroupsAnalysis("age=0-12,12-18,18+;income=0-1000,1000-1250,1250-1500,1500-1750,1750-2000,2000-2500,2500-3000,3000-3500, 3500+");
-		System.out.println(analysis); // or call methods and print results
-	}
+	private static Map<String, Category> categories;
 
 	ScoringBySociodemographicGroupsAnalysis(String groupBy) throws IOException {
 		this.groups = new ArrayList<>();
@@ -68,7 +62,6 @@ final class ScoringBySociodemographicGroupsAnalysis {
 		log.info("Detected Groups {}:", categories.keySet());
 		log.info("Ranges Detected {}:", categories.values());
 	}
-
 
 	// Label Persons into groups
 	void groupPersons(Table persons) {
