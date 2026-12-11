@@ -2,17 +2,11 @@ package org.matsim.application.analysis.population;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.jspecify.annotations.NonNull;
-import org.matsim.api.core.v01.Id;
-import org.matsim.api.core.v01.events.handler.PersonStuckEventHandler;
-import org.matsim.api.core.v01.population.Person;
 import org.matsim.application.CommandSpec;
 import org.matsim.application.MATSimAppCommand;
 import org.matsim.application.options.CsvOptions;
 import org.matsim.application.options.InputOptions;
 import org.matsim.application.options.OutputOptions;
-import org.matsim.core.api.experimental.events.EventsManager;
-import org.matsim.core.events.EventsUtils;
 import org.matsim.core.utils.io.IOUtils;
 import picocli.CommandLine;
 
@@ -21,8 +15,10 @@ import tech.tablesaw.io.csv.CsvReadOptions;
 
 import static org.matsim.contrib.common.conventions.vsp.SubpopulationDefaultNames.SUBPOP_PERSON;
 
-
+import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -31,7 +27,7 @@ import java.util.*;
 @CommandSpec(
 	requires = {"persons.csv"},
 	produces = {
-		"avgscorestats.csv", "person_avgscorestats_mode.csv", "person_avgscorestats_per_%s.csv", "person_scorestats_%s.csv"
+		"avgscorestats.csv", "person_avgscorestats_mode.csv", "person_avgscorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv"
 	}
 )
 
@@ -44,7 +40,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	// Although we do not have a ref-file here the concept might be applicable.
 	// [X] Something like --group-by age=0-12,12-18,18-25,...;employment and then use the class
 	// [X] "Category" DR20261103
-
+	private static final int MAX_BINS = 10_000;
 	private static final String AGE = "age";
 	private static final String INCOME = "income";
 	private static final String SUBPOPULATION = "subpopulation";
@@ -129,6 +125,9 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			sociodemographicGroups.writeScoreStats(filteredForPersons,(g) -> output.getPath("person_avgscorestats_per_%s.csv", g));
 		}
 
+		Table spike = aggrPersons.where(aggrPersons.numberColumn("executed_score").isBetweenInclusive(0, 2));
+		System.out.println(spike.stringColumn("subpopulation").countByCategory());
+
 		// WRITE AVGSCORESTATS FOR ALL
 		writeAvgScoreStats(persons);
 		writeDistribution(aggrPersons);
@@ -158,13 +157,14 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		result.write().csv(out.toString());
 	}
 
-	private void writeDistribution(Table aggrPersons) throws IOException{
+	private void writeDistribution(Table aggrPersons) throws IOException {
 		double width;
 		DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing();
-		int totalPersons = aggrPersons.row();
+		int totalPersons = aggrPersons.rowCount();
 
 		int n = scores.size();
 
+		// Quartiles and IQR
 		double q1 = scores.quartile1();
 		double median = scores.median();
 		double q3 = scores.quartile3();
@@ -175,15 +175,73 @@ public class ScoringAnalysis implements MATSimAppCommand {
 
 		double h = 2 * iqr / Math.cbrt(n);
 		if (h <= 0) {
-            width = 1.0;                                 // (almost) all scores identical
-        } else {
-            double magnitude = Math.pow(10, Math.floor(Math.log10(h)));
-            double factor = h / magnitude;
-            double rounded = factor < 1.5 ? 1 : factor < 3.5 ? 2 : factor < 7.5 ? 5 : 10;
-            width = rounded * magnitude;
-        }
+			width = 1.0;                                 // (almost) all scores identical
+		} else {
+			double magnitude = Math.pow(10, Math.floor(Math.log10(h)));
+			double factor = h / magnitude;
+			double rounded = factor < 1.5 ? 1 : factor < 3.5 ? 2 : factor < 7.5 ? 5 : 10;
+			width = rounded * magnitude;
+		}
 
-		//determining which bins exist
+		// 4) Bin range: lowest to highest score, but not beyond the 3IQR fences
+		long kLow = (long) Math.floor(scores.min() / width);
+		long kHigh = (long) Math.floor(scores.max() / width);
+		if (iqr > 0) {
+			kLow = Math.max(kLow, (long) Math.floor((q1 - 3 * iqr) / width));
+			kHigh = Math.min(kHigh, (long) Math.floor((q3 + 3 * iqr) / width));
+		}
+		int binCount = (int) (kHigh - kLow + 1);
+		if (binCount > MAX_BINS) {
+			throw new IllegalStateException("Too many bins (" + binCount + ") for width " + width + ". Score range: " + scores.min() + " .. " + scores.max());
+		}
+
+		//5 Count
+		long[] counts = new long[binCount];
+		int clippedLow = 0;
+		int clippedHigh = 0;
+		for (int i = 0; i < scores.size(); i++) {
+			long k = (long) Math.floor(scores.getDouble(i) / width);
+			if (k < kLow) {
+				k = kLow;
+				clippedLow++;
+			}
+			if (k > kHigh) {
+				k = kHigh;
+				clippedHigh++;
+			}
+			counts[(int) (k - kLow)]++;
+		}
+
+		try (BufferedWriter w = IOUtils.getBufferedWriter(output.getPath("score_distribution.csv").toString())) {
+			w.write("bin_lower,bin_upper,bin_center,label,count,share");
+			w.newLine();
+			for (int i = 0; i < binCount; i++) {
+				double lo = round((kLow + i) * width);
+				double up = round(lo + width);
+				double center = round(lo + width / 2);
+
+				// readable range for tooltips / tables; edge bins show that they are open-ended
+				String label;
+				if (i == 0 && clippedLow > 0)                  label = "< " + fmt(up);
+				else if (i == binCount - 1 && clippedHigh > 0) label = ">= " + fmt(lo);
+				else                                           label = fmt(lo) + " to " + fmt(up);
+
+				w.write(String.format(Locale.ROOT, "%s,%s,%s,%s,%d,%.6f",
+					fmt(lo), fmt(up), fmt(center), label, counts[i], (double) counts[i] / n));
+				w.newLine();
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+
+	}
+
+	private static double round(double x) {
+		return Math.round(x * 1e9) / 1e9;
+	}
+
+	private static String fmt(double x) {
+		return BigDecimal.valueOf(x).stripTrailingZeros().toPlainString();
 	}
 
 }

@@ -20,7 +20,9 @@ public class ScoringDashboard implements Dashboard {
 
 	private static final String TAB_GROUPS = "By Groups";
 
-	/** Group columns written by ScoringAnalysis (placeholder %s in person_scorestats_%s.csv). */
+	/**
+	 * Group columns written by ScoringAnalysis (placeholder %s in person_scorestats_%s.csv).
+	 */
 	private static final List<String> CATEGORIES = List.of("age", "income", "economic_status", "employment");
 
 	private static final Logger log = LogManager.getLogger(ScoringDashboard.class);
@@ -30,13 +32,14 @@ public class ScoringDashboard implements Dashboard {
 
 	@Override
 	public void configure(Header header, Layout layout, SimWrapperConfigGroup configGroup) {
-		header.title =  "Scoring";
+		header.title = "Scoring";
 		header.description = "An overview of Agent's scoring based on subpopulations and its groups";
 
 		String[] a = args.toArray(new String[0]);
 
 		createOverviewTab(layout, a);
 		createGroupedTab(layout, a);
+		createDistributionTab(layout);
 	}
 
 	private void createOverviewTab(Layout layout, String[] a) {
@@ -113,7 +116,7 @@ public class ScoringDashboard implements Dashboard {
 					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT)
 						.build(), ds);
 				});
-				// still figuring out what to do with this...
+			// still figuring out what to do with this...
 //				.el(Plotly.class, (viz, data) -> {
 //
 //					viz.title = "Executed Score";
@@ -134,5 +137,25 @@ public class ScoringDashboard implements Dashboard {
 //						.build(), ds);
 //				});
 		}
+	}
+
+	private void createDistributionTab(Layout layout) {
+		layout.row("score-distribution").el(Plotly.class, (viz, data) -> {
+			viz.title = "Verteilung der Punktzahlen";
+			viz.description = "Jeder Balken zeigt, wie viele Personen eine Punktzahl im jeweiligen Bereich erreicht haben. "
+				+ "Der erste und letzte Balken enthalten zusätzlich alle Personen mit ungewöhnlich niedriger bzw. hoher Punktzahl.";
+
+			viz.layout = tech.tablesaw.plotly.components.Layout.builder()
+				.xAxis(Axis.builder().title("Punktzahl").build())
+				.yAxis(Axis.builder().title("Anzahl Personen").build())
+				.build();
+
+			viz.addTrace(
+				BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(),
+				viz.addDataset(data.compute(ScoringAnalysis.class, "score_distribution.csv"))
+					.mapping()
+					.x("bin_center")
+					.y("count"));
+		});
 	}
 }
