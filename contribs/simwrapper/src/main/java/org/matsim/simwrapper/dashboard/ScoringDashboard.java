@@ -43,7 +43,7 @@ public class ScoringDashboard implements Dashboard {
 	}
 
 	private void createOverviewTab(Layout layout, String[] a) {
-
+		//TODO: versuche zu Box plot umzuwandeln (als letztes)
 		layout.row("first", "Overview").el(Bar.class, (viz, data) -> {
 			viz.title = "Average Score";
 			viz.x = "subpopulation";
@@ -56,7 +56,7 @@ public class ScoringDashboard implements Dashboard {
 		layout.row("score-distribution", "Overview").el(Plotly.class, (viz, data) -> {
 			viz.title = "Score Distribution";
 			viz.description = "Every Bar shows how many agents get a certain score in predefined intervall. "
-				+ "The first and the last bar contain persons with respectively unusually high and low scores.";
+				+ "The first and the last bar contain persons with respectively unusually high and low scores. Stay at home persons are excluded.";
 
 			viz.layout = tech.tablesaw.plotly.components.Layout.builder()
 				.xAxis(Axis.builder().title("Score").build())
@@ -117,7 +117,7 @@ public class ScoringDashboard implements Dashboard {
 				.el(Plotly.class, (viz, data) -> {
 
 					viz.title = "Score Distribution";
-					viz.description = "after " + label + ". Persons with 0 Score are excluded.";
+					viz.description = "after " + label + ". Stay at home persons are excluded.";
 					viz.height = 6d;
 					viz.interactive = Plotly.Interactive.dropdown;          // one group visible at a time
 
@@ -131,7 +131,7 @@ public class ScoringDashboard implements Dashboard {
 						.mapping()
 						.name(cat)          // one trace per group value → one dropdown entry each
 						.x("bin_lower")         // "19 bis unter 20" in the tooltip instead of the bin centre
-						.y("share");        // share within the group, so groups of different size are comparable
+						.y("count");        // share within the group, so groups of different size are comparable
 
 					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(), ds);
 				});

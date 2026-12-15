@@ -100,12 +100,6 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	public Integer call() throws Exception {
 
 		Table persons = Table.read().csv(CsvReadOptions.builder(IOUtils.getBufferedReader(input.getPath("persons.csv")))
-			// why do we define a Type for only a few of the columns?  // DR2026-11-30
-//			.columnTypesPartial(Map.of(
-//				SUBPOP_PERSON, ColumnType.STRING,
-//				AGE, ColumnType.DOUBLE,
-//				INCOME, ColumnType.DOUBLE,
-//				SUBPOPULATION, ColumnType.STRING))
 			.sample(false)
 			.separator(CsvOptions.detectDelimiter(input.getPath("persons.csv"))).build());
 
@@ -128,6 +122,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 
 		// WRITE AVGSCORESTATS FOR ALL
 		writeAvgScoreStats(persons);
+		//TODO: per all subpopulations (freight, personcommercialtraffic, ...)
 		writeDistribution(aggrPersons);
 
 		return 0;
@@ -155,23 +150,21 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		result.write().csv(out.toString());
 	}
 
+	//TODO: filter alle stayathome Agenten mithilfe von trips.csv ausfiltern. Stayathome Agenten mit score != 0 ??
 	private void writeDistribution(Table aggrPersons) throws IOException {
 		double width;
 		DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing()
-			.filter((double v) -> Double.isFinite(v) && v != 0.0);
-		int totalPersons = aggrPersons.rowCount();
+			.filter((double v) -> Double.isFinite(v) && v != 0.0); //removes agents with 0 executed_score
 
 		int n = scores.size();
 
 		// Quartiles and IQR
 		double q1 = scores.quartile1();
-		double median = scores.median();
+//		double median = scores.median();
 		double q3 = scores.quartile3();
 		double iqr = q3 - q1;
-		System.out.println(q1);
-		System.out.println(median);
-		System.out.println(q3);
 
+		// Bin Width after Freedman-Diaconis
 		double h = 2 * iqr / Math.cbrt(n);
 		if (h <= 0) {
 			width = 1.0;                                 // (almost) all scores identical
@@ -186,7 +179,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		long kLow = (long) Math.floor(scores.min() / width);
 		long kHigh = (long) Math.floor(scores.max() / width);
 		if (iqr > 0) {
-//			kLow = Math.max(kLow, (long) Math.floor((q1 - 3 * iqr) / width));
+			kLow = Math.max(kLow, (long) Math.floor((q1 - 3 * iqr) / width));
 			kHigh = Math.min(kHigh, (long) Math.floor((q3 + 3 * iqr) / width));
 		}
 		int binCount = (int) (kHigh - kLow + 1);

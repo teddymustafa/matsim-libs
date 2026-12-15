@@ -220,8 +220,8 @@ final class ScoringBySociodemographicGroupsAnalysis {
 		return m.find() ? Integer.parseInt(m.group()) : Integer.MAX_VALUE;
 	}).thenComparing(Comparator.naturalOrder());
 
-	private record Group(List<String> columns) {
-	}
+	private record Group(List<String> columns) {}
+
 	private static double round(double x) {
 		return Math.round(x * 1e9) / 1e9;
 	}
