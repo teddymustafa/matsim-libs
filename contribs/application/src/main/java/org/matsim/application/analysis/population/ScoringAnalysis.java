@@ -27,7 +27,7 @@ import java.util.*;
 @CommandSpec(
 	requires = {"persons.csv"},
 	produces = {
-		"avgscorestats.csv", "person_avgscorestats_mode.csv", "person_avgscorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv"
+		"avgscorestats.csv", "person_avgscorestats_mode.csv", "person_avgscorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv", "person_score_distribution_per_%s.csv"
 	}
 )
 
@@ -110,7 +110,6 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			.separator(CsvOptions.detectDelimiter(input.getPath("persons.csv"))).build());
 
 		Table aggrPersons= persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(SUBPOP_PERSON));
-		System.out.println(aggrPersons);
 
 		ScoringBySociodemographicGroupsAnalysis sociodemographicGroups = null;
 		if(groupBy != null){
@@ -123,10 +122,9 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			Table filteredForPersons = persons.where(
 				persons.stringColumn(SUBPOPULATION).isEqualTo(SUBPOP_PERSON));
 			sociodemographicGroups.writeScoreStats(filteredForPersons,(g) -> output.getPath("person_avgscorestats_per_%s.csv", g));
+			sociodemographicGroups.writeDistribution(filteredForPersons,(g) -> output.getPath("person_score_distribution_per_%s.csv", g));
 		}
 
-		Table spike = aggrPersons.where(aggrPersons.numberColumn("executed_score").isBetweenInclusive(0, 2));
-		System.out.println(spike.stringColumn("subpopulation").countByCategory());
 
 		// WRITE AVGSCORESTATS FOR ALL
 		writeAvgScoreStats(persons);
@@ -160,8 +158,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	private void writeDistribution(Table aggrPersons) throws IOException {
 		double width;
 		DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing()
-			.filter((double v) -> Double.isFinite(v) && v != 0.0)
-			;
+			.filter((double v) -> Double.isFinite(v) && v != 0.0);
 		int totalPersons = aggrPersons.rowCount();
 
 		int n = scores.size();

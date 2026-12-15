@@ -111,6 +111,30 @@ public class ScoringDashboard implements Dashboard {
 					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT)
 						.build(), ds);
 				});
+
+
+			layout.row("category_2_" + cat, TAB_GROUPS)
+				.el(Plotly.class, (viz, data) -> {
+
+					viz.title = "Score Distribution";
+					viz.description = "after " + label + ". Persons with 0 Score are excluded.";
+					viz.height = 6d;
+					viz.interactive = Plotly.Interactive.dropdown;          // one group visible at a time
+
+					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
+						.xAxis(Axis.builder().title("Punktzahl").build())
+						.yAxis(Axis.builder().title("Anteil Personen").build())
+						.build();
+
+					Plotly.DataMapping ds = viz.addDataset(
+							data.computeWithPlaceholder(ScoringAnalysis.class, "person_score_distribution_per_%s.csv", cat, a))
+						.mapping()
+						.name(cat)          // one trace per group value → one dropdown entry each
+						.x("bin_lower")         // "19 bis unter 20" in the tooltip instead of the bin centre
+						.y("share");        // share within the group, so groups of different size are comparable
+
+					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(), ds);
+				});
 		}
 	}
 }
