@@ -39,7 +39,7 @@ public class ScoringDashboard implements Dashboard {
 
 		createOverviewTab(layout, a);
 		createGroupedTab(layout, a);
-		createDistributionTab(layout);
+//		createDistributionTab(layout);
 	}
 
 	private void createOverviewTab(Layout layout, String[] a) {
@@ -53,28 +53,23 @@ public class ScoringDashboard implements Dashboard {
 			viz.dataset = data.compute(ScoringAnalysis.class, "avgscorestats.csv");
 
 		});
+		layout.row("score-distribution", "Overview").el(Plotly.class, (viz, data) -> {
+			viz.title = "Score Distribution";
+			viz.description = "Every Bar shows how many agents get a certain score in predefined intervall. "
+				+ "The first and the last bar contain persons with respectively unusually high and low scores.";
 
-//		layout.row("second", "Overview").el(Plotly.class, (viz, data) -> {
-//
-//			String label = StringUtils.capitalize("age".replace("_group", "").replace("_", " "));
-//
-//			viz.title = "Executed Score";
-//			viz.description = "by " + label.toLowerCase();
-//			viz.height = 6d;
-//			viz.layout = tech.tablesaw.plotly.components.Layout.builder()
-//				.yAxis(Axis.builder().title("Scoring").build())
-//				.build();
-//
-//			Plotly.DataMapping ds = viz.addDataset(
-//					data.computeWithPlaceholder(ScoringAnalysis.class, "person_avgscorestats_%s.csv", "age", a))
-//				.mapping()// one panel per group
-//				.x("average_score")
-//				.y("age");
-//
-//			viz.addTrace(ScatterTrace.builder(Plotly.INPUT, Plotly.INPUT)
-//				.mode(ScatterTrace.Mode.MARKERS)
-//				.build(), ds);
-//		});
+			viz.layout = tech.tablesaw.plotly.components.Layout.builder()
+				.xAxis(Axis.builder().title("Score").build())
+				.yAxis(Axis.builder().title("Agents").build())
+				.build();
+
+			viz.addTrace(
+				BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(),
+				viz.addDataset(data.compute(ScoringAnalysis.class, "score_distribution.csv"))
+					.mapping()
+					.x("bin_center")
+					.y("count"));
+		});
 	}
 
 	/**
@@ -101,7 +96,7 @@ public class ScoringDashboard implements Dashboard {
 					viz.description = "by " + label.toLowerCase();
 					viz.height = 6d;
 					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
-						.yAxis(Axis.builder().title("Scoring").build())
+						.yAxis(Axis.builder().title("Score").build())
 						.build();
 
 					Plotly.DataMapping ds = viz.addDataset(
@@ -116,46 +111,6 @@ public class ScoringDashboard implements Dashboard {
 					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT)
 						.build(), ds);
 				});
-			// still figuring out what to do with this...
-//				.el(Plotly.class, (viz, data) -> {
-//
-//					viz.title = "Executed Score";
-//					viz.description = "by " + label.toLowerCase();
-//					viz.height = 6d;
-//					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
-//						.yAxis(Axis.builder().title("Scoring").build())
-//						.build();
-//
-//					Plotly.DataMapping ds = viz.addDataset(
-//							data.computeWithPlaceholder(ScoringAnalysis.class, "person_avgscorestats_per_%s.csv", cat, a))
-//						.mapping()// one panel per group
-//						.x("average_score")
-//						.y(cat);
-//
-//					viz.addTrace(ScatterTrace.builder(Plotly.INPUT, Plotly.INPUT)
-//						.mode(ScatterTrace.Mode.MARKERS)
-//						.build(), ds);
-//				});
 		}
-	}
-
-	private void createDistributionTab(Layout layout) {
-		layout.row("score-distribution").el(Plotly.class, (viz, data) -> {
-			viz.title = "Verteilung der Punktzahlen";
-			viz.description = "Jeder Balken zeigt, wie viele Personen eine Punktzahl im jeweiligen Bereich erreicht haben. "
-				+ "Der erste und letzte Balken enthalten zusätzlich alle Personen mit ungewöhnlich niedriger bzw. hoher Punktzahl.";
-
-			viz.layout = tech.tablesaw.plotly.components.Layout.builder()
-				.xAxis(Axis.builder().title("Punktzahl").build())
-				.yAxis(Axis.builder().title("Anzahl Personen").build())
-				.build();
-
-			viz.addTrace(
-				BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(),
-				viz.addDataset(data.compute(ScoringAnalysis.class, "score_distribution.csv"))
-					.mapping()
-					.x("bin_center")
-					.y("count"));
-		});
 	}
 }

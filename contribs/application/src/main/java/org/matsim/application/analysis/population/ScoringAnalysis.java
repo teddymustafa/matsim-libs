@@ -159,7 +159,9 @@ public class ScoringAnalysis implements MATSimAppCommand {
 
 	private void writeDistribution(Table aggrPersons) throws IOException {
 		double width;
-		DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing();
+		DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing()
+			.filter((double v) -> Double.isFinite(v) && v != 0.0)
+			;
 		int totalPersons = aggrPersons.rowCount();
 
 		int n = scores.size();
@@ -187,7 +189,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		long kLow = (long) Math.floor(scores.min() / width);
 		long kHigh = (long) Math.floor(scores.max() / width);
 		if (iqr > 0) {
-			kLow = Math.max(kLow, (long) Math.floor((q1 - 3 * iqr) / width));
+//			kLow = Math.max(kLow, (long) Math.floor((q1 - 3 * iqr) / width));
 			kHigh = Math.min(kHigh, (long) Math.floor((q3 + 3 * iqr) / width));
 		}
 		int binCount = (int) (kHigh - kLow + 1);
