@@ -27,7 +27,7 @@ import java.util.*;
 @CommandSpec(
 	requires = {"persons.csv"},
 	produces = {
-		"avgscorestats.csv", "person_avgscorestats_mode.csv", "person_avgscorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv", "person_score_distribution_per_%s.csv"
+		"avgscorestats.csv", "person_avgscorestats_mode.csv", "person_avgscorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv", "person_score_distribution_per_%s.csv", "score_distribution_%s.csv"
 	}
 )
 
@@ -51,7 +51,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	private final OutputOptions output = OutputOptions.ofCommand(ScoringAnalysis.class);
 
 	// This is never used //DR2026-11-30
-	@CommandLine.Option(names = "--subpopulation", split = ",", defaultValue = "person,freight",
+	@CommandLine.Option(names = "--subpopulation", split = ",", defaultValue = "person,freight,commercialPersonTraffic,commercialPersonTraffic_service,goodsTraffic",
 		description = "Subpopulation to analyse; its scoring parameters are used")
 	private List<String> subpopulations;
 
@@ -103,7 +103,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			.sample(false)
 			.separator(CsvOptions.detectDelimiter(input.getPath("persons.csv"))).build());
 
-		Table aggrPersons= persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(SUBPOP_PERSON));
+
 
 		ScoringBySociodemographicGroupsAnalysis sociodemographicGroups = null;
 		if(groupBy != null){
@@ -122,8 +122,7 @@ public class ScoringAnalysis implements MATSimAppCommand {
 
 		// WRITE AVGSCORESTATS FOR ALL
 		writeAvgScoreStats(persons);
-		//TODO: per all subpopulations (freight, personcommercialtraffic, ...)
-		writeDistribution(aggrPersons);
+		writeDistribution(persons);
 
 		return 0;
 	}
@@ -151,81 +150,84 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	}
 
 	//TODO: filter alle stayathome Agenten mithilfe von trips.csv ausfiltern. Stayathome Agenten mit score != 0 ??
-	private void writeDistribution(Table aggrPersons) throws IOException {
-		double width;
-		DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing()
-			.filter((double v) -> Double.isFinite(v) && v != 0.0); //removes agents with 0 executed_score
+	private void writeDistribution(Table persons) throws IOException {
 
-		int n = scores.size();
+		for(String s:subpopulations){
+			Table aggrPersons= persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(s));
+			double width;
+			DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing()
+				.filter((double v) -> Double.isFinite(v) && v != 0.0); //removes agents with 0 executed_score
 
-		// Quartiles and IQR
-		double q1 = scores.quartile1();
-//		double median = scores.median();
-		double q3 = scores.quartile3();
-		double iqr = q3 - q1;
+			int n = scores.size();
 
-		// Bin Width after Freedman-Diaconis
-		double h = 2 * iqr / Math.cbrt(n);
-		if (h <= 0) {
-			width = 1.0;                                 // (almost) all scores identical
-		} else {
-			double magnitude = Math.pow(10, Math.floor(Math.log10(h)));
-			double factor = h / magnitude;
-			double rounded = factor < 1.5 ? 1 : factor < 3.5 ? 2 : factor < 7.5 ? 5 : 10;
-			width = rounded * magnitude;
-		}
+			// Quartiles and IQR
+			double q1 = scores.quartile1();
+	//		double median = scores.median();
+			double q3 = scores.quartile3();
+			double iqr = q3 - q1;
 
-		// 4) Bin range: lowest to highest score, but not beyond the 3IQR fences
-		long kLow = (long) Math.floor(scores.min() / width);
-		long kHigh = (long) Math.floor(scores.max() / width);
-		if (iqr > 0) {
-			kLow = Math.max(kLow, (long) Math.floor((q1 - 3 * iqr) / width));
-			kHigh = Math.min(kHigh, (long) Math.floor((q3 + 3 * iqr) / width));
-		}
-		int binCount = (int) (kHigh - kLow + 1);
-		if (binCount > MAX_BINS) {
-			throw new IllegalStateException("Too many bins (" + binCount + ") for width " + width + ". Score range: " + scores.min() + " .. " + scores.max());
-		}
-
-		//5 Count
-		long[] counts = new long[binCount];
-		int clippedLow = 0;
-		int clippedHigh = 0;
-		for (int i = 0; i < scores.size(); i++) {
-			long k = (long) Math.floor(scores.getDouble(i) / width);
-			if (k < kLow) {
-				k = kLow;
-				clippedLow++;
+			// Bin Width after Freedman-Diaconis
+			double h = 2 * iqr / Math.cbrt(n);
+			if (h <= 0) {
+				width = 1.0;                                 // (almost) all scores identical
+			} else {
+				double magnitude = Math.pow(10, Math.floor(Math.log10(h)));
+				double factor = h / magnitude;
+				double rounded = factor < 1.5 ? 1 : factor < 3.5 ? 2 : factor < 7.5 ? 5 : 10;
+				width = rounded * magnitude;
 			}
-			if (k > kHigh) {
-				k = kHigh;
-				clippedHigh++;
+
+			// 4) Bin range: lowest to highest score, but not beyond the 3IQR fences
+			long kLow = (long) Math.floor(scores.min() / width);
+			long kHigh = (long) Math.floor(scores.max() / width);
+			if (iqr > 0) {
+				kLow = Math.max(kLow, (long) Math.floor((q1 - 3 * iqr) / width));
+				kHigh = Math.min(kHigh, (long) Math.floor((q3 + 3 * iqr) / width));
 			}
-			counts[(int) (k - kLow)]++;
-		}
+			int binCount = (int) (kHigh - kLow + 1);
+			if (binCount > MAX_BINS) {
+				throw new IllegalStateException("Too many bins (" + binCount + ") for width " + width + ". Score range: " + scores.min() + " .. " + scores.max());
+			}
 
-		try (BufferedWriter w = IOUtils.getBufferedWriter(output.getPath("score_distribution.csv").toString())) {
-			w.write("bin_lower,bin_upper,bin_center,label,count,share");
-			w.newLine();
-			for (int i = 0; i < binCount; i++) {
-				double lo = round((kLow + i) * width);
-				double up = round(lo + width);
-				double center = round(lo + width / 2);
+			//5 Count
+			long[] counts = new long[binCount];
+			int clippedLow = 0;
+			int clippedHigh = 0;
+			for (int i = 0; i < scores.size(); i++) {
+				long k = (long) Math.floor(scores.getDouble(i) / width);
+				if (k < kLow) {
+					k = kLow;
+					clippedLow++;
+				}
+				if (k > kHigh) {
+					k = kHigh;
+					clippedHigh++;
+				}
+				counts[(int) (k - kLow)]++;
+			}
 
-				// readable range for tooltips / tables; edge bins show that they are open-ended
-				String label;
-				if (i == 0 && clippedLow > 0)                  label = "< " + fmt(up);
-				else if (i == binCount - 1 && clippedHigh > 0) label = ">= " + fmt(lo);
-				else                                           label = fmt(lo) + " to " + fmt(up);
-
-				w.write(String.format(Locale.ROOT, "%s,%s,%s,%s,%d,%.6f",
-					fmt(lo), fmt(up), fmt(center), label, counts[i], (double) counts[i] / n));
+			try (BufferedWriter w = IOUtils.getBufferedWriter(output.getPath("score_distribution_%s.csv", s).toString())) {
+				w.write("bin_lower,bin_upper,bin_center,label,count,share");
 				w.newLine();
-			}
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
+				for (int i = 0; i < binCount; i++) {
+					double lo = round((kLow + i) * width);
+					double up = round(lo + width);
+					double center = round(lo + width / 2);
 
+					// readable range for tooltips / tables; edge bins show that they are open-ended
+					String label;
+					if (i == 0 && clippedLow > 0) label = "< " + fmt(up);
+					else if (i == binCount - 1 && clippedHigh > 0) label = ">= " + fmt(lo);
+					else label = fmt(lo) + " to " + fmt(up);
+
+					w.write(String.format(Locale.ROOT, "%s,%s,%s,%s,%d,%.6f",
+						fmt(lo), fmt(up), fmt(center), label, counts[i], (double) counts[i] / n));
+					w.newLine();
+				}
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		}
 	}
 
 	private static double round(double x) {

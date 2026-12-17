@@ -25,6 +25,8 @@ public class ScoringDashboard implements Dashboard {
 	 */
 	private static final List<String> CATEGORIES = List.of("age", "income", "economic_status", "employment");
 
+	private static final List<String> SUBPOPGROUPS= List.of("person","freight","commercialPersonTraffic","commercialPersonTraffic_service","goodsTraffic");
+
 	private static final Logger log = LogManager.getLogger(ScoringDashboard.class);
 
 	private final List<String> args = new ArrayList<>();
@@ -53,23 +55,29 @@ public class ScoringDashboard implements Dashboard {
 			viz.dataset = data.compute(ScoringAnalysis.class, "avgscorestats.csv");
 
 		});
-		layout.row("score-distribution", "Overview").el(Plotly.class, (viz, data) -> {
-			viz.title = "Score Distribution";
-			viz.description = "Every Bar shows how many agents get a certain score in predefined intervall. "
-				+ "The first and the last bar contain persons with respectively unusually high and low scores. Stay at home persons are excluded.";
 
-			viz.layout = tech.tablesaw.plotly.components.Layout.builder()
-				.xAxis(Axis.builder().title("Score").build())
-				.yAxis(Axis.builder().title("Agents").build())
-				.build();
+		for (String s : SUBPOPGROUPS) {
+			layout.row("dist_" + s, "Overview")
+				.el(Plotly.class, (viz, data) -> {
+					viz.title = "Score Distribution: " + s;
+					viz.description = "Stay at home persons are excluded.";
+					viz.height = 6d;
 
-			viz.addTrace(
-				BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(),
-				viz.addDataset(data.compute(ScoringAnalysis.class, "score_distribution.csv"))
-					.mapping()
-					.x("bin_center")
-					.y("count"));
-		});
+					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
+						.xAxis(Axis.builder().title("Punktzahl").build())
+						.yAxis(Axis.builder().title("Anteil Personen").build())
+						.showLegend(false)
+						.build();
+
+					Plotly.DataMapping ds = viz.addDataset(
+							data.computeWithPlaceholder(ScoringAnalysis.class, "score_distribution_%s.csv", s, a))
+						.mapping()
+						.x("bin_lower")
+						.y("count");
+
+					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(), ds);
+				});
+		}
 	}
 
 	/**
