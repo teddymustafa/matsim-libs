@@ -60,7 +60,6 @@ public class ScoringDashboard implements Dashboard {
 			layout.row("dist_" + s, "Overview")
 				.el(Plotly.class, (viz, data) -> {
 					viz.title = "Score Distribution: " + s;
-					viz.description = "Stay at home persons are excluded.";
 					viz.height = 6d;
 
 					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
