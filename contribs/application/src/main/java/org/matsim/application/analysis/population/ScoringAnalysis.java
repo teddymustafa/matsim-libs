@@ -27,7 +27,7 @@ import java.util.*;
 @CommandSpec(
 	requires = {"persons.csv"},
 	produces = {
-		"avgscorestats.csv", "person_avgscorestats_mode.csv", "person_avgscorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv", "person_score_distribution_per_%s.csv", "score_distribution_%s.csv"
+		"score_boxstats.csv", "person_avgscorestats_mode.csv", "person_scorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv", "person_score_distribution_per_%s.csv", "score_distribution_%s.csv"
 	}
 )
 
@@ -115,34 +115,74 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		if (sociodemographicGroups != null) {
 			Table filteredForPersons = persons.where(
 				persons.stringColumn(SUBPOPULATION).isEqualTo(SUBPOP_PERSON));
-			sociodemographicGroups.writeScoreStats(filteredForPersons,(g) -> output.getPath("person_avgscorestats_per_%s.csv", g));
+			sociodemographicGroups.writeScoreStats(filteredForPersons,(g) -> output.getPath("person_scorestats_per_%s.csv", g));
 			sociodemographicGroups.writeDistribution(filteredForPersons,(g) -> output.getPath("person_score_distribution_per_%s.csv", g));
 		}
 
 
 		// WRITE AVGSCORESTATS FOR ALL
-		writeAvgScoreStats(persons);
+//		writeAvgScoreStats(persons);
 		writeDistribution(persons);
+		writeBoxStats(persons);
 
 		return 0;
 	}
 
-	private void writeAvgScoreStats(Table persons) throws IOException{
-		Path out = output.getPath("avgscorestats.csv");
+//	private void writeAvgScoreStats(Table persons) throws IOException{
+//		Path out = output.getPath("avgscorestats.csv");
+//
+//		StringColumn groupColResult = StringColumn.create("subpopulation");
+//		DoubleColumn scoreColResult = DoubleColumn.create("average_score");
+//
+//
+//		for (String s:subpopulations){
+//			Table subset = persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(s));
+//			double mean = subset.numberColumn("executed_score").mean();
+//
+//			groupColResult.append(s);
+//			scoreColResult.append(mean);
+//		}
+//
+//		Table result = Table.create(groupColResult, scoreColResult);
+//		if (out.getParent() != null) {
+//			Files.createDirectories(out.getParent());
+//		}
+//		result.write().csv(out.toString());
+//	}
 
-		StringColumn groupColResult = StringColumn.create("subpopulation");
-		DoubleColumn scoreColResult = DoubleColumn.create("average_score");
+	private void writeBoxStats(Table persons) throws IOException {
+		Path out = output.getPath("score_boxstats.csv");
 
+		StringColumn subpopCol = StringColumn.create("subpopulation");
+		StringColumn statCol = StringColumn.create("stat");
+		DoubleColumn scoreCol = DoubleColumn.create("score");
 
-		for (String s:subpopulations){
+		for (String s : subpopulations) {
 			Table subset = persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(s));
-			double mean = subset.numberColumn("executed_score").mean();
+			DoubleColumn scores = subset.numberColumn("executed_score").asDoubleColumn()
+					.removeMissing()
+					.filter((double v) -> Double.isFinite(v) && v != 0.0);   // same filter as the distribution
+			if (scores.isEmpty()) continue;
 
-			groupColResult.append(s);
-			scoreColResult.append(mean);
+			double q1 = scores.quartile1();
+			double median = scores.median();
+			double q3 = scores.quartile3();
+			double iqr = q3 - q1;
+
+			// whisker ends: 1.5 · IQR, but not beyond the real min / max
+			double lowerFence = Math.max(q1 - 1.5 * iqr, scores.min());
+			double upperFence = Math.min(q3 + 1.5 * iqr, scores.max());
+
+			String[] stats = {"lower_fence", "q1", "median", "q3", "upper_fence"};
+			double[] values = {lowerFence, q1, median, q3, upperFence};
+			for (int i = 0; i < stats.length; i++) {
+				subpopCol.append(s);
+				statCol.append(stats[i]);
+				scoreCol.append(values[i]);
+			}
 		}
 
-		Table result = Table.create(groupColResult, scoreColResult);
+		Table result = Table.create(subpopCol, statCol, scoreCol);
 		if (out.getParent() != null) {
 			Files.createDirectories(out.getParent());
 		}

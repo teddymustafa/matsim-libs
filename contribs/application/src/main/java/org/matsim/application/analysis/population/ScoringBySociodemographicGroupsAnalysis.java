@@ -87,30 +87,86 @@ final class ScoringBySociodemographicGroupsAnalysis {
 		}
 	}
 
-	void writeScoreStats(Table filteredPersons, Function<String, Path> output){
+//	void writeScoreStats(Table filteredPersons, Function<String, Path> output){
+//
+//		 for(Group group : groups){
+//			 String[] groupCols = group.columns.toArray(new String[0]);
+//
+//			 Table stats = filteredPersons.summarize("executed_score", mean)
+//				 .by(groupCols); // Age, Income, Economic Status, Employment
+//			 stats.column(stats.columnCount() - 1).setName("average_score");
+//
+//
+//			 // Putting the Groups in Order
+//			 Comparator<Row> cmp = null;
+//			 for (String c: groupCols){
+//				 Comparator<Row> next = Comparator.comparing((Row r) -> r.getString(c), BIN_ORDER);
+//				 cmp = (cmp == null) ? next : cmp.thenComparing(next);
+//			 }
+//
+//			 stats = stats.sortOn(cmp);
+//
+//			 String name = String.join("_", group.columns);
+//			 stats.write().csv(output.apply(name).toFile());
+//
+//		 }
+//
+//	}
 
-		 for(Group group : groups){
-			 String[] groupCols = group.columns.toArray(new String[0]);
+	void writeScoreStats(Table filteredPersons, Function<String, Path> output) {
 
-			 Table stats = filteredPersons.summarize("executed_score", mean)
-				 .by(groupCols); // Age, Income, Economic Status, Employment
-			 stats.column(stats.columnCount() - 1).setName("average_score");
+		String[] statNames = {"lower_fence", "q1", "median", "q3", "upper_fence"};
 
+		for (Group group : groups) {
+			String[] groupCols = group.columns.toArray(new String[0]);
 
-			 // Putting the Groups in Order
-			 Comparator<Row> cmp = null;
-			 for (String c: groupCols){
-				 Comparator<Row> next = Comparator.comparing((Row r) -> r.getString(c), BIN_ORDER);
-				 cmp = (cmp == null) ? next : cmp.thenComparing(next);
-			 }
+			// result columns: one per group column, plus stat and score
+			List<StringColumn> groupResultCols = Arrays.stream(groupCols).map(StringColumn::create).toList();
+			StringColumn statCol = StringColumn.create("stat");
+			DoubleColumn scoreCol = DoubleColumn.create("score");
 
-			 stats = stats.sortOn(cmp);
+			// one sub-table per group value (e.g. one per age class)
+			List<Table> slices = new ArrayList<>(filteredPersons.splitOn(groupCols).asTableList());
 
-			 String name = String.join("_", group.columns);
-			 stats.write().csv(output.apply(name).toFile());
+			// same group order as writeScoreStats
+			Comparator<Table> cmp = null;
+			for (String c : groupCols) {
+				Comparator<Table> next = Comparator.comparing((Table t) -> t.getString(0, c), BIN_ORDER);
+				cmp = (cmp == null) ? next : cmp.thenComparing(next);
+			}
+			slices.sort(cmp);
 
-		 }
+			for (Table slice : slices) {
+				DoubleColumn scores = slice.numberColumn("executed_score").asDoubleColumn()
+					.removeMissing()
+					.filter((double v) -> Double.isFinite(v) && v != 0.0);   // same filter as the distribution
+				if (scores.isEmpty()) continue;
 
+				double q1 = scores.quartile1();
+				double median = scores.median();
+				double q3 = scores.quartile3();
+				double iqr = q3 - q1;
+				double lowerFence = Math.max(q1 - 1.5 * iqr, scores.min());
+				double upperFence = Math.min(q3 + 1.5 * iqr, scores.max());
+				double[] values = {lowerFence, q1, median, q3, upperFence};
+
+				for (int i = 0; i < statNames.length; i++) {
+					for (int c = 0; c < groupCols.length; c++) {
+						groupResultCols.get(c).append(slice.getString(0, groupCols[c]));
+					}
+					statCol.append(statNames[i]);
+					scoreCol.append(values[i]);
+				}
+			}
+
+			List<Column<?>> resultCols = new ArrayList<>(groupResultCols);
+			resultCols.add(statCol);
+			resultCols.add(scoreCol);
+			Table result = Table.create(resultCols.toArray(new Column<?>[0]));
+
+			String name = String.join("_", group.columns);
+			result.write().csv(output.apply(name).toFile());
+		}
 	}
 
 	void writeDistribution(Table filteredPersons, Function<String, Path> output){

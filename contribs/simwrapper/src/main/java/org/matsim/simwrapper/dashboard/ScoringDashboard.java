@@ -11,6 +11,7 @@ import org.matsim.simwrapper.*;
 import org.matsim.simwrapper.viz.*;
 import tech.tablesaw.plotly.components.Axis;
 import tech.tablesaw.plotly.traces.BarTrace;
+import tech.tablesaw.plotly.traces.BoxTrace;
 import tech.tablesaw.plotly.traces.ScatterTrace;
 
 
@@ -46,14 +47,29 @@ public class ScoringDashboard implements Dashboard {
 
 	private void createOverviewTab(Layout layout, String[] a) {
 		//TODO: versuche zu Box plot umzuwandeln (als letztes)
-		layout.row("first", "Overview").el(Bar.class, (viz, data) -> {
-			viz.title = "Average Score";
-			viz.x = "subpopulation";
-			viz.xAxisName = "Subpopulation";
-			viz.yAxisName = "Avg. Score";
-			viz.columns = List.of("average_score");
-			viz.dataset = data.compute(ScoringAnalysis.class, "avgscorestats.csv");
+//		layout.row("first", "Overview").el(Bar.class, (viz, data) -> {
+//			viz.title = "Average Score";
+//			viz.x = "subpopulation";
+//			viz.xAxisName = "Subpopulation";
+//			viz.yAxisName = "Avg. Score";
+//			viz.columns = List.of("average_score");
+//			viz.dataset = data.compute(ScoringAnalysis.class, "avgscorestats.csv");
+//
+//		});
+		layout.row("first", "Overview").el(Plotly.class, (viz, data) -> {
+		viz.title = "Score by subpopulation";
+		viz.description = "Box = middle half of agents, line = median, whiskers = 1.5 · IQR. Agents with score 0 excluded.";
+		viz.layout = tech.tablesaw.plotly.components.Layout.builder()
+				.xAxis(Axis.builder().title("Subpopulation").build())
+				.yAxis(Axis.builder().title("Score").build())
+				.build();
 
+		viz.addTrace(
+				BoxTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(),
+				viz.addDataset(data.compute(ScoringAnalysis.class, "score_boxstats.csv"))
+				   .mapping()
+				   .x("subpopulation")
+				   .y("score"));
 		});
 
 		for (String s : SUBPOPGROUPS) {
@@ -96,27 +112,41 @@ public class ScoringDashboard implements Dashboard {
 					viz.backgroundColor = "transparent";
 				});
 
-			layout.row("category_1_" + cat, TAB_GROUPS)
-				.el(Plotly.class, (viz, data) -> {
+//			layout.row("category_1_" + cat, TAB_GROUPS)
+//				.el(Plotly.class, (viz, data) -> {
+//
+//					viz.title = "Average Score";
+//					viz.description = "by " + label.toLowerCase();
+//					viz.height = 6d;
+//					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
+//						.yAxis(Axis.builder().title("Score").build())
+//						.build();
+//
+//					Plotly.DataMapping ds = viz.addDataset(
+//							data.computeWithPlaceholder(ScoringAnalysis.class, "person_avgscorestats_per_%s.csv", cat, a))
+//						.mapping()// one panel per group
+//						.x(cat)
+//						.y("average_score");
+//
+//					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT)
+//						.build(), ds);
+//				});
 
-					viz.title = "Average Score";
-					viz.description = "by " + label.toLowerCase();
+			layout.row("category_box_" + cat, TAB_GROUPS)
+				.el(Plotly.class, (viz, data) -> {
+					viz.title = "Score distribution";
+					viz.description = "by " + label.toLowerCase() + ". Box = middle half, line = median, whiskers = 1.5 · IQR.";
 					viz.height = 6d;
 					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
 						.yAxis(Axis.builder().title("Score").build())
 						.build();
 
-					Plotly.DataMapping ds = viz.addDataset(
-							data.computeWithPlaceholder(ScoringAnalysis.class, "person_avgscorestats_per_%s.csv", cat, a))
-						.mapping()// one panel per group
-						.x(cat)
-						.y("average_score");
-
-//					viz.addTrace(ScatterTrace.builder(Plotly.INPUT, Plotly.INPUT)
-//						.mode(ScatterTrace.Mode.LINE)
-//						.build(), ds);
-					viz.addTrace(BarTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT)
-						.build(), ds);
+					viz.addTrace(
+						BoxTrace.builder(Plotly.OBJ_INPUT, Plotly.INPUT).build(),
+						viz.addDataset(data.computeWithPlaceholder(ScoringAnalysis.class, "person_scorestats_per_%s.csv", cat, a))
+							.mapping()
+							.x(cat)
+							.y("score"));
 				});
 
 
