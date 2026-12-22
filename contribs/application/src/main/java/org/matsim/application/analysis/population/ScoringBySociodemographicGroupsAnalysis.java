@@ -2,9 +2,11 @@ package org.matsim.application.analysis.population;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.matsim.application.options.CsvOptions;
 import org.matsim.core.utils.io.IOUtils;
 import tech.tablesaw.api.*;
 import tech.tablesaw.columns.Column;
+import tech.tablesaw.io.csv.CsvReadOptions;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -113,9 +115,17 @@ final class ScoringBySociodemographicGroupsAnalysis {
 //
 //	}
 
-	void writeScoreStats(Table filteredPersons, Function<String, Path> output) {
+	void writeScoreStats(Table filteredPersons, Table trips, Function<String, Path> output) {
 
 		String[] statNames = {"lower_fence", "q1", "median", "q3", "upper_fence"};
+
+
+
+		Set<String> mobilePersons = trips.stringColumn("person").asSet();
+
+		filteredPersons = filteredPersons.where(
+			filteredPersons.stringColumn("person").isNotIn(mobilePersons).and(filteredPersons.stringColumn("first_act_type").startsWith("home"))
+		);
 
 		for (Group group : groups) {
 			String[] groupCols = group.columns.toArray(new String[0]);

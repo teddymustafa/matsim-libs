@@ -12,6 +12,7 @@ import picocli.CommandLine;
 
 import tech.tablesaw.api.*;
 import tech.tablesaw.io.csv.CsvReadOptions;
+import tech.tablesaw.selection.Selection;
 
 import static org.matsim.contrib.common.conventions.vsp.SubpopulationDefaultNames.SUBPOP_PERSON;
 
@@ -25,7 +26,7 @@ import java.util.*;
 
 @CommandLine.Command(name = "scoring", description = "Calculates various scoring related metrics.")
 @CommandSpec(
-	requires = {"persons.csv"},
+	requires = {"persons.csv", "trips.csv"},
 	produces = {
 		"score_boxstats.csv", "person_avgscorestats_mode.csv", "person_scorestats_per_%s.csv", "person_scorestats_%s.csv", "score_distribution.csv", "person_score_distribution_per_%s.csv", "score_distribution_%s.csv"
 	}
@@ -103,7 +104,9 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			.sample(false)
 			.separator(CsvOptions.detectDelimiter(input.getPath("persons.csv"))).build());
 
-
+		Table trips = Table.read().csv(CsvReadOptions.builder(IOUtils.getBufferedReader(input.getPath("trips.csv")))
+			.sample(false)
+			.separator(CsvOptions.detectDelimiter(input.getPath("trips.csv"))).build());
 
 		ScoringBySociodemographicGroupsAnalysis sociodemographicGroups = null;
 		if(groupBy != null){
@@ -115,14 +118,14 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		if (sociodemographicGroups != null) {
 			Table filteredForPersons = persons.where(
 				persons.stringColumn(SUBPOPULATION).isEqualTo(SUBPOP_PERSON));
-			sociodemographicGroups.writeScoreStats(filteredForPersons,(g) -> output.getPath("person_scorestats_per_%s.csv", g));
+			sociodemographicGroups.writeScoreStats(filteredForPersons, trips,(g) -> output.getPath("person_scorestats_per_%s.csv", g));
 			sociodemographicGroups.writeDistribution(filteredForPersons,(g) -> output.getPath("person_score_distribution_per_%s.csv", g));
 		}
 
 
 		// WRITE AVGSCORESTATS FOR ALL
 //		writeAvgScoreStats(persons);
-		writeDistribution(persons);
+		writeDistribution(persons,trips);
 		writeBoxStats(persons);
 
 		return 0;
@@ -190,10 +193,24 @@ public class ScoringAnalysis implements MATSimAppCommand {
 	}
 
 	//TODO: filter alle stayathome Agenten mithilfe von trips.csv ausfiltern. Stayathome Agenten mit score != 0 ??
-	private void writeDistribution(Table persons) throws IOException {
+	private void writeDistribution(Table persons, Table trips) throws IOException {
+
+		Set<String> mobilePersons = trips.stringColumn("person").asSet();
+//
+//		persons = persons.where(
+//			persons.stringColumn("person").isNotIn(mobilePersons).and(persons.stringColumn("first_act_type").startsWith("home"))
+//		);
 
 		for(String s:subpopulations){
 			Table aggrPersons= persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(s));
+
+			Selection stayHome = aggrPersons.stringColumn("person").isNotIn(mobilePersons)
+            .and(aggrPersons.stringColumn("first_act_type").startsWith("home"));
+
+			int total = aggrPersons.rowCount();
+			aggrPersons = aggrPersons.dropWhere(stayHome);
+			int stayHomeCount = total - aggrPersons.rowCount();
+
 			double width;
 			DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing()
 				.filter((double v) -> Double.isFinite(v) && v != 0.0); //removes agents with 0 executed_score

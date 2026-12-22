@@ -76,6 +76,7 @@ public class ScoringDashboard implements Dashboard {
 			layout.row("dist_" + s, "Overview")
 				.el(Plotly.class, (viz, data) -> {
 					viz.title = "Score Distribution: " + s;
+					viz.description = "Stay at home persons are excluded.";
 					viz.height = 6d;
 
 					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
@@ -134,7 +135,7 @@ public class ScoringDashboard implements Dashboard {
 
 			layout.row("category_box_" + cat, TAB_GROUPS)
 				.el(Plotly.class, (viz, data) -> {
-					viz.title = "Score distribution";
+					viz.title = "Score by Subpopulation";
 					viz.description = "by " + label.toLowerCase() + ". Box = middle half, line = median, whiskers = 1.5 · IQR.";
 					viz.height = 6d;
 					viz.layout = tech.tablesaw.plotly.components.Layout.builder()
@@ -154,7 +155,7 @@ public class ScoringDashboard implements Dashboard {
 				.el(Plotly.class, (viz, data) -> {
 
 					viz.title = "Score Distribution";
-					viz.description = "after " + label + ". Stay at home persons are excluded.";
+					viz.description = "after " + label + ".";
 					viz.height = 6d;
 					viz.interactive = Plotly.Interactive.dropdown;          // one group visible at a time
 
