@@ -2,11 +2,16 @@ package org.matsim.application.analysis.population;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.matsim.api.core.v01.events.PersonStuckEvent;
+import org.matsim.api.core.v01.events.handler.PersonStuckEventHandler;
 import org.matsim.application.CommandSpec;
 import org.matsim.application.MATSimAppCommand;
 import org.matsim.application.options.CsvOptions;
 import org.matsim.application.options.InputOptions;
 import org.matsim.application.options.OutputOptions;
+import org.matsim.core.api.experimental.events.EventsManager;
+import org.matsim.core.events.EventsUtils;
+import org.matsim.core.events.MatsimEventsReader;
 import org.matsim.core.utils.io.IOUtils;
 import picocli.CommandLine;
 
@@ -36,22 +41,16 @@ public class ScoringAnalysis implements MATSimAppCommand {
 
 	private static final Logger log = LogManager.getLogger(ScoringAnalysis.class);
 
-	// how could we make this more generic? We might have scenarios with different
-	// attributes and then this will fail. Maybe look into "TripBySociodemographicGroupsAnalysis"
-	// Although we do not have a ref-file here the concept might be applicable.
-	// [X] Something like --group-by age=0-12,12-18,18-25,...;employment and then use the class
-	// [X] "Category" DR20261103
+
 	private static final int MAX_BINS = 10_000;
-	private static final String AGE = "age";
-	private static final String INCOME = "income";
 	private static final String SUBPOPULATION = "subpopulation";
+//	private static Set<String> stuckIds = new HashSet<>();
 
 	@CommandLine.Mixin
 	private final InputOptions input = InputOptions.ofCommand(ScoringAnalysis.class);
 	@CommandLine.Mixin
 	private final OutputOptions output = OutputOptions.ofCommand(ScoringAnalysis.class);
 
-	// This is never used //DR2026-11-30
 	@CommandLine.Option(names = "--subpopulation", split = ",", defaultValue = "person,freight,commercialPersonTraffic,commercialPersonTraffic_service,goodsTraffic",
 		description = "Subpopulation to analyse; its scoring parameters are used")
 	private List<String> subpopulations;
@@ -68,16 +67,6 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			"economic-status=very_low,low,medium,high,very_high"
 		)
 	private String groupBy;
-	private static Set<String> personGroups = Set.of();
-
-	private void setGroupBy(String groupBy){
-		this.groupBy = groupBy;
-		personGroups = getGroupNames(groupBy);
-	}
-
-	public static Set<String> getPersonGroups(){
-		return personGroups;
-	}
 
 	public static Set<String> getGroupNames(String groupBy){
 		Set<String> names = new LinkedHashSet<>();
@@ -108,50 +97,41 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			.sample(false)
 			.separator(CsvOptions.detectDelimiter(input.getPath("trips.csv"))).build());
 
+		//HARDCODING
+//		getStuckAgents("output/berlin-v7.1-1pct.output_events.xml");
+//		System.out.println(stuckIds);
+
+		int totalAgents = persons.rowCount();
+		System.out.println("Total Agents: " + totalAgents);
+
+		Set<String> mobilePersons = trips.stringColumn("person").asSet();
+		System.out.println("Total mobile Agents: " + mobilePersons.size());
+
+		int stayHomeCount = totalAgents - mobilePersons.size();
+		System.out.println("Total stay at home"+stayHomeCount);
+
+		Table zeroScore = persons.where(
+			persons.numberColumn("executed_score").asDoubleColumn().isEqualTo(0.0));
+
+		log.info("Zero-score agents (excluding stay-at-home): {}", zeroScore.rowCount());
+
+
 		ScoringBySociodemographicGroupsAnalysis sociodemographicGroups = null;
 		if(groupBy != null){
 			sociodemographicGroups = new ScoringBySociodemographicGroupsAnalysis(groupBy);
 			sociodemographicGroups.groupPersons(persons);
-		}
 
-		// WRITE GROUPED AVGSCORESTATS PER PERSONGROUPS
-		if (sociodemographicGroups != null) {
 			Table filteredForPersons = persons.where(
 				persons.stringColumn(SUBPOPULATION).isEqualTo(SUBPOP_PERSON));
 			sociodemographicGroups.writeScoreStats(filteredForPersons, trips,(g) -> output.getPath("person_scorestats_per_%s.csv", g));
 			sociodemographicGroups.writeDistribution(filteredForPersons,(g) -> output.getPath("person_score_distribution_per_%s.csv", g));
 		}
 
-
-		// WRITE AVGSCORESTATS FOR ALL
-//		writeAvgScoreStats(persons);
 		writeDistribution(persons,trips);
 		writeBoxStats(persons);
 
 		return 0;
 	}
-
-//	private void writeAvgScoreStats(Table persons) throws IOException{
-//		Path out = output.getPath("avgscorestats.csv");
-//
-//		StringColumn groupColResult = StringColumn.create("subpopulation");
-//		DoubleColumn scoreColResult = DoubleColumn.create("average_score");
-//
-//
-//		for (String s:subpopulations){
-//			Table subset = persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(s));
-//			double mean = subset.numberColumn("executed_score").mean();
-//
-//			groupColResult.append(s);
-//			scoreColResult.append(mean);
-//		}
-//
-//		Table result = Table.create(groupColResult, scoreColResult);
-//		if (out.getParent() != null) {
-//			Files.createDirectories(out.getParent());
-//		}
-//		result.write().csv(out.toString());
-//	}
 
 	private void writeBoxStats(Table persons) throws IOException {
 		Path out = output.getPath("score_boxstats.csv");
@@ -192,7 +172,6 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		result.write().csv(out.toString());
 	}
 
-	//TODO: filter alle stayathome Agenten mithilfe von trips.csv ausfiltern. Stayathome Agenten mit score != 0 ??
 	private void writeDistribution(Table persons, Table trips) throws IOException {
 
 		Set<String> mobilePersons = trips.stringColumn("person").asSet();
@@ -204,29 +183,28 @@ public class ScoringAnalysis implements MATSimAppCommand {
 		for(String s:subpopulations){
 			Table aggrPersons= persons.where(persons.stringColumn(SUBPOPULATION).isEqualTo(s));
 
+			// ONLY FILTERS STAYATHOME AGENTS, STAYATWORK ARENT INCLUDED
 			Selection stayHome = aggrPersons.stringColumn("person").isNotIn(mobilePersons)
-            .and(aggrPersons.stringColumn("first_act_type").startsWith("home"));
-
-			int total = aggrPersons.rowCount();
+            .and(aggrPersons.stringColumn("first_act_type").startsWith("home_86400"));
 			aggrPersons = aggrPersons.dropWhere(stayHome);
-			int stayHomeCount = total - aggrPersons.rowCount();
 
 			double width;
-			DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn().removeMissing()
-				.filter((double v) -> Double.isFinite(v) && v != 0.0); //removes agents with 0 executed_score
+			//TODO: Check if score null exists and at least warning in log
+			DoubleColumn scores = aggrPersons.numberColumn("executed_score").asDoubleColumn();
 
 			int n = scores.size();
 
 			// Quartiles and IQR
 			double q1 = scores.quartile1();
-	//		double median = scores.median();
 			double q3 = scores.quartile3();
 			double iqr = q3 - q1;
 
 			// Bin Width after Freedman-Diaconis
+			//TODO: Entscheidung Begründen
 			double h = 2 * iqr / Math.cbrt(n);
+
 			if (h <= 0) {
-				width = 1.0;                                 // (almost) all scores identical
+				width = 1.0;                              // (almost) all scores identical
 			} else {
 				double magnitude = Math.pow(10, Math.floor(Math.log10(h)));
 				double factor = h / magnitude;
@@ -286,6 +264,22 @@ public class ScoringAnalysis implements MATSimAppCommand {
 			}
 		}
 	}
+
+//	private static Set<String> getStuckAgents (String eventsFile){
+//
+//
+//		EventsManager events = EventsUtils.createEventsManager();
+//		events.addHandler((PersonStuckEventHandler) (PersonStuckEvent e)
+//			-> stuckIds.add(e.getPersonId().toString()));
+//
+//		events.initProcessing();
+//		new MatsimEventsReader(events).readFile(eventsFile);
+//		events.finishProcessing();
+//
+//		System.out.println("Stuck agents: " + stuckIds.size());
+//
+//		return stuckIds;
+//	}
 
 	private static double round(double x) {
 		return Math.round(x * 1e9) / 1e9;

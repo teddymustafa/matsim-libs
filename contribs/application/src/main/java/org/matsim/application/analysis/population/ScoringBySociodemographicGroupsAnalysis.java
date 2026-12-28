@@ -7,6 +7,7 @@ import org.matsim.core.utils.io.IOUtils;
 import tech.tablesaw.api.*;
 import tech.tablesaw.columns.Column;
 import tech.tablesaw.io.csv.CsvReadOptions;
+import tech.tablesaw.selection.Selection;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -89,43 +90,14 @@ final class ScoringBySociodemographicGroupsAnalysis {
 		}
 	}
 
-//	void writeScoreStats(Table filteredPersons, Function<String, Path> output){
-//
-//		 for(Group group : groups){
-//			 String[] groupCols = group.columns.toArray(new String[0]);
-//
-//			 Table stats = filteredPersons.summarize("executed_score", mean)
-//				 .by(groupCols); // Age, Income, Economic Status, Employment
-//			 stats.column(stats.columnCount() - 1).setName("average_score");
-//
-//
-//			 // Putting the Groups in Order
-//			 Comparator<Row> cmp = null;
-//			 for (String c: groupCols){
-//				 Comparator<Row> next = Comparator.comparing((Row r) -> r.getString(c), BIN_ORDER);
-//				 cmp = (cmp == null) ? next : cmp.thenComparing(next);
-//			 }
-//
-//			 stats = stats.sortOn(cmp);
-//
-//			 String name = String.join("_", group.columns);
-//			 stats.write().csv(output.apply(name).toFile());
-//
-//		 }
-//
-//	}
-
 	void writeScoreStats(Table filteredPersons, Table trips, Function<String, Path> output) {
 
 		String[] statNames = {"lower_fence", "q1", "median", "q3", "upper_fence"};
 
-
-
 		Set<String> mobilePersons = trips.stringColumn("person").asSet();
-
-		filteredPersons = filteredPersons.where(
-			filteredPersons.stringColumn("person").isNotIn(mobilePersons).and(filteredPersons.stringColumn("first_act_type").startsWith("home"))
-		);
+		Selection stayHome = filteredPersons.stringColumn("person").isNotIn(mobilePersons)
+			.and(filteredPersons.stringColumn("first_act_type").startsWith("home_86400"));
+		filteredPersons = filteredPersons.dropWhere(stayHome);
 
 		for (Group group : groups) {
 			String[] groupCols = group.columns.toArray(new String[0]);
@@ -149,7 +121,8 @@ final class ScoringBySociodemographicGroupsAnalysis {
 			for (Table slice : slices) {
 				DoubleColumn scores = slice.numberColumn("executed_score").asDoubleColumn()
 					.removeMissing()
-					.filter((double v) -> Double.isFinite(v) && v != 0.0);   // same filter as the distribution
+					.filter((double v) -> Double.isFinite(v) && v != 0.0)
+					;   // same filter as the distribution
 				if (scores.isEmpty()) continue;
 
 				double q1 = scores.quartile1();
